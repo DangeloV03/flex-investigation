@@ -4,7 +4,7 @@
 #
 #   bash run/susc_fitted_coex_neg_dmu_2p5.sh fit | launch | status | analyze   (DRY_RUN=1 for launch preview)
 #
-# Coex: COEX_NEG_DMU_2.5/ly40/manage_zc.csv = manage.csv plus mu at 20 eps that the analyzer marked
+# Coex: COEX_NEG_DMU_2.5/ly40/manage_zc.csv = manage.csv plus mu at 22 eps that the analyzer marked
 # unstable (NaN). At dmu = 2.5 the slab often flips straight between phases, so min(psi) never gets
 # small, but phi(mu) still has a sharp sign change. For those rows mu is the analyzer's own linear
 # phi = 0 crossing (fit_zero_crossing_with_error), written by COEX_NEG_DMU_2.5/ly40/make_manage_zc.py.
