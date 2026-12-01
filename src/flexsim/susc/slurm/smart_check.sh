@@ -26,9 +26,12 @@ CHECK_ARGS=()
 [[ -n "${3:-}" ]] && CHECK_ARGS+=(--check-script "$3")
 
 if command -v module >/dev/null 2>&1; then
+    # Della modules (2026-11) read $PS1 unguarded; PS1 is unset in batch shells.
+    set +u
     module load anaconda3/2024.10
     source "$(conda info --base)/etc/profile.d/conda.sh"
     conda activate lattice
+    set -u
     export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 fi
 export PYTHONUNBUFFERED=1
