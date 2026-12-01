@@ -126,7 +126,7 @@ def do_sweep(args: argparse.Namespace) -> None:
         # Only rows matching this campaign's physics, and every ε must be
         # covered: silently falling back to the runner's μ = 2ε is how S1B ran
         # 53 rounds off coexistence.
-        from flexsim.susc.sweep import load_mu_map
+        from flexsim.susc.mu_map import load_mu_map
 
         by_eps = load_mu_map(
             args.mu_source,

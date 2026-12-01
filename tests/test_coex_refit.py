@@ -129,7 +129,7 @@ def write_coex(path, eps_values, mu_fn, err=1e-4):
 
 def test_fit_on_new_grid_outside_campaign(campaign, tmp_path):
     """--fit-min/max pick the coex points; --eps-min/max/step pick where mu is written."""
-    from flexsim.susc.sweep import load_mu_map
+    from flexsim.susc.mu_map import load_mu_map
 
     cubic = lambda e: 0.4 * (e + 1.7) ** 3 + 0.1 * (e + 1.7) ** 2 + 2.17 * e + 0.45
     coex = str(tmp_path / "manage.csv")

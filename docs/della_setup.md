@@ -1,5 +1,10 @@
 # First-time setup on Della
 
+> Already have a `lattice` env with `lattice_gas` built (e.g. from an earlier run)? Skip to
+> step 2's `pip install -e .` in your clone, then [Day to day](#day-to-day). The data and the
+> shared checkout are at `/scratch/gpfs/WJACOBS/vd7294/flex-investigation`; see
+> [data_map.md](data_map.md).
+
 You'll need a Princeton NetID with Della access, and collaborator access to this
 repo and to the private [`lattice-gas`](https://github.com/moleary253/lattice-gas)
 repo (ask your PI).

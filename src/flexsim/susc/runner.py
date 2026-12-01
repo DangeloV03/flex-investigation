@@ -143,7 +143,7 @@ def main() -> None:
         help=(
             "With --resume-dir: start from the prior final lattices but keep none of their "
             "history. Equilibrate for --eq-time at this run's mu, then write a new time "
-            "series. Used by the Newton mu search when mu changes between iterations."
+            "series. Use it when restarting from lattices that ran at a different mu."
         ),
     )
     args = parser.parse_args()

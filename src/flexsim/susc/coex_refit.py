@@ -13,7 +13,7 @@ pushes <m> away from 0 (see the S2A study on the experiments branch). The fix:
   combine  link the (eps, L) points of several campaigns with |<m>| <= a cut into one
            folder for plots and fits (drops nothing on disk)
 
-`run/coex_refit_rerun.sh` strings these together with the sweep itself.
+`run/susc_runs/coex_refit_rerun.sh` strings these together with the sweep itself.
 """
 
 from __future__ import annotations

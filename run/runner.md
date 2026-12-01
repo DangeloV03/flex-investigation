@@ -1,25 +1,88 @@
-# Ly = 40 coex runners
+# Runner guide
 
-Every `run/coex_ly40_*.sh` script is a thin wrapper around one shared runner,
-`run/coex_ly40_extend.sh`. A wrapper only sets the settings below and then
-calls the runner. This page lists every setting, what it does, and its default.
+How to run, check, stop and analyse every kind of campaign in this repo. Everything here
+is meant to be copy-pasted on Della.
 
-## Quick start (Della)
+Contents:
+[0. Before you start](#0-before-you-start) ·
+[1. State at handoff](#1-state-at-handoff-2026-12-01) ·
+[2. Coex (Ly = 40)](#2-coex-runners-ly--40) ·
+[3. Susceptibility](#3-susceptibility-susc-runners) ·
+[4. FSS](#4-finite-size-scaling-fss) ·
+[5. ε_c from coex (BC)](#5-ε_c-from-coex-slabs-binder--bimodality) ·
+[6. Spin-spin correlations](#6-spin-spin-correlations) ·
+[7. Troubleshooting](#7-troubleshooting) ·
+[8. Legacy: S2A refit](#8-legacy-s2a-refit-and-rerun)
+
+---
+
+## 0. Before you start
 
 ```bash
-cd <your clone of flex-investigation>          # on branch cleanup, after git pull
+ssh <netid>@della.princeton.edu
+cd /scratch/gpfs/WJACOBS/vd7294/flex-investigation     # the shared checkout + all the data
+git pull                                               # stay on main
 module load anaconda3/2024.10
 conda activate lattice
-
-bash run/coex_ly40_d3f.sh all       # create the jobs and start
-bash run/coex_ly40_d3f.sh status    # progress
-bash run/coex_ly40_d3f.sh stop      # stop the tmux session (Slurm jobs already queued keep running)
 ```
 
-Data always goes to `/scratch/gpfs/WJACOBS/vd7294/flex-investigation`, whichever
-clone or account you run from.
+- **Data root.** All campaigns live in `/scratch/gpfs/WJACOBS/vd7294/flex-investigation`.
+  The shell runners (`run/coex_runs/coex_ly40_*.sh`, `run/susc_runs/susc_fitted_coex_*.sh`) `cd` there by
+  themselves, so you can also run them from your own clone. For the Python entry points
+  (`run/*.py`), set `export FLEX_OUTPUT_ROOT=/scratch/gpfs/WJACOBS/vd7294/flex-investigation`
+  first. Otherwise relative paths land in `output/` of your clone.
+- **Which code runs.** `flexsim` is `pip install -e`'d into *your account's* `lattice` env from
+  one checkout. Every Slurm job you submit imports `src/flexsim` from that checkout, even when
+  you launched from another clone. Find it with `python -c 'import flexsim; print(flexsim.__file__)'`
+  and `git pull` there after a code change. (vd7294's env points at the shared checkout above.)
+- **Accounts.** The data folders have ACLs for both vd7294 and mo9089, and the runners
+  `umask 002`, so either account can write. Run each campaign from **one** account at a time.
+- **Login nodes.** tmux sessions (coex only) belong to the login node they started on
+  (della8 / della9 …). If `status` says "not running", check the other login node first.
 
-## Actions (first argument)
+## 1. State at handoff (2026-12-01)
+
+Still running (all under vd7294, all in Slurm, no tmux needed; wrappers in `run/susc_runs/`):
+
+| Campaign | Wrapper | Last report | Notes |
+|---|---|---|---|
+| `SUSC_RUNS_NEG_DMU_0.5_FITTED_COEX` | `susc_fitted_coex_neg_dmu_0p5.sh` | round 80, 153/164 pass | only cold L48/L64 left |
+| `SUSC_RUNS_NEG_DMU_1.5_FITTED_COEX` | `susc_fitted_coex_neg_dmu_1p5.sh` | round 2, 128/164 pass | chain was dead 11-24 → 12-01 (PS1 bug, §7), restarted 12-01 as check job 18768771 |
+| `SUSC_RUNS_NEG_DMU_2.5_FITTED_COEX` | `susc_fitted_coex_neg_dmu_2p5.sh` | round 78, 154/164 pass | only cold L48/L64 left |
+
+The cold L48/L64 points of these chains are deep in the ordered phase. They may never
+reach J = 10 (the earlier NEG/POS campaigns were stopped at the same stage). Once the
+pass count stops moving for a few rounds, cancel the chain (§3, "Stopping") and run
+`analyze`. If vd7294's jobs disappear when the account closes, restart a chain from
+mo9089 with the check command in §7.
+
+Finished, `analyze` / FSS can be (re)run any time:
+
+- **POS_DMU −2/−1/1/2/3 fitted-coex susc** (`susc_fitted_coex_pos_dmu*.sh`). Chains stopped 2026-11-15 (cold-end points unconverged). FSS done:
+  `SUSC_RUNS_POS_DMU*_FITTED_COEX/fss` and `fss_fixnu1`. ε_c (U₄ collapse): −1.900, −1.831,
+  −1.711, −1.680, −1.669 for βΔμ = −2, −1, 1, 2, 3 (equilibrium: −1.7627). DMU2/3 have a systematic
+  ⟨m⟩ offset at small L, so many points are cut and their collapses are weaker.
+- **NEG_DMU −2/−1/1/2/3 fitted-coex susc** (`susc_fitted_coex_neg_dmu{1,2,3,_m1,_m2}.sh`). Chains stopped 2026-11-10; 149–157 of 164 pass.
+- **All Ly = 40 coex campaigns** in the table in §2, including `COEX_NEG_DMU_{0.5,1.5,2.5}`.
+  NEG_DMU_2.5 had 22/44 ε marked unstable. `COEX_NEG_DMU_2.5/ly40/manage_zc.csv` fills them
+  from the φ = 0 crossing, and its susc wrapper uses that file.
+- **Spin-correlation runs** (§6): all done and analysed.
+
+## 2. Coex runners (Ly = 40)
+
+Every `run/coex_runs/coex_ly40_*.sh` script is a thin wrapper around one shared runner,
+`run/coex_runs/coex_ly40_extend.sh`. A wrapper only sets the settings below and then
+calls the runner.
+
+### Quick start
+
+```bash
+bash run/coex_runs/coex_ly40_d3f.sh all       # create the jobs and start
+bash run/coex_runs/coex_ly40_d3f.sh status    # progress
+bash run/coex_runs/coex_ly40_d3f.sh stop      # stop the tmux session (Slurm jobs already queued keep running)
+```
+
+### Actions (first argument)
 
 | Action | What it does |
 |---|---|
@@ -29,9 +92,7 @@ clone or account you run from.
 | `status` | Counts the analyzed and fitted ε in the range, the pending and in-flight jobs in the queue, whether the tmux session is running on this login node, and your Slurm job count. |
 | `stop` | Kills this campaign's tmux session only. |
 
-tmux sessions belong to one login node. If `status` says "not running", check the other login node before you start it again.
-
-## Settings
+### Settings
 
 Set them in a wrapper with `export`, or on the command line before `bash`.
 
@@ -47,12 +108,12 @@ Set them in a wrapper with `export`, or on the command line before `bash`.
 | `K` | `1.0` | Base recycling rate k. |
 | `EPS_MIN` | `-2.1` | Coldest ε (βε) in the grid. |
 | `EPS_MAX` | `-1.6` | Warmest ε in the grid. |
-| `EPS_STEP` | `0.01` | ε spacing. |
+| `EPS_STEP` | `0.01` | ε spacing. 0.02 is enough when the result is only used through the cubic fit. |
 | `MU_WINDOW` | `0.05` | The first μ sweep at each ε spans FLEX μ_coex ± this. |
 | `N_MU_POINTS` | `10` | Number of μ values in the first sweep. The analyzer adds more later if they don't bracket coexistence. |
 | `MAX_CONCURRENT` | `30` | Most Slurm jobs this campaign keeps queued or running at once. |
 | `NEW_BASE` | `0` | `1` = create `COEX_RUNS_<EXP>/ly40` if it doesn't exist. Without it, a missing folder is an error, which catches a mistyped `EXP`. |
-| `NEW_CAMPAIGN` | `0` | `1` (together with `NEW_BASE=1`) = also create `COEX_RUNS_<EXP>` itself, for a brand-new campaign. New folders get ACLs so both accounts (vd7294 and mo9089) can write in them. |
+| `NEW_CAMPAIGN` | `0` | `1` (together with `NEW_BASE=1`) = also create `COEX_RUNS_<EXP>` itself, for a brand-new campaign. New folders get ACLs so both accounts can write in them. |
 | `FORCE` | `0` | `1` = run `generate` even if this exact grid was generated before. Duplicate ε are still skipped. |
 | `DATA_ROOT` | `/scratch/gpfs/WJACOBS/vd7294/flex-investigation` | Where the data lives. Leave it as is. |
 
@@ -66,47 +127,47 @@ Fixed, not settable: Ly = 40 and Lx = 400. Each job gets 512 MB of memory (`src/
 | Positive drive | `positive_drive` | `2` | k · min(1, exp(−Δf − Δμ + 2ε)) |
 | Negative drive | `negative_drive` | `3` | k · min(1, exp(−Δf − Δμ − 2ε)) |
 
-## Existing runners
+Negative drive with βΔμ < 0 saturates to k, i.e. it is identical to `homo`.
 
-All of them use βΔf = 0 and k = 1.
+### Existing coex runners
 
-| Script | EXP | Scheme | βΔμ | ε range | Step |
+All in `run/coex_runs/`. All of them use βΔf = 0 and k = 1. Some campaigns (C2A, C3A, C3D, C3E, C3F, D3A–D3E at
+Ly 16/20) were run before these wrappers existed; their folders are listed in
+[docs/data_map.md](../docs/data_map.md).
+
+| Script | EXP (folder) | Scheme | βΔμ | ε range | Step |
 |---|---|---|---|---|---|
 | `coex_ly40_c2b.sh` | C2B | homo | −1 | −2.1005 … −1.3805 | 0.02 |
 | `coex_ly40_cold_c3b.sh` | C3B | negative_drive | −1 | −2.0813 … −1.7813 | 0.02 |
 | `coex_ly40_cold_c3c.sh` | C3C | negative_drive | +2 | −2.088902 … −1.908902 | 0.02 |
 | `coex_ly40_cold_d3a.sh` | D3A | positive_drive | +1 | −2.08321 … −1.68321 | 0.02 |
 | `coex_ly40_cold_d3b.sh` | D3B | positive_drive | −1 | −2.091185 … −1.811185 | 0.02 |
-| `coex_ly40_extend_d3c.sh` | D3C | positive_drive (default) | +2 | −2.1 … −1.6 (default) | 0.01 |
-| `coex_ly40_extend_d3d.sh` | D3D | positive_drive (default) | +3 | −2.1 … −1.6 (default) | 0.01 |
-| `coex_ly40_extend_d3e.sh` | D3E | positive_drive (default) | +4 | −2.1 … −1.6 (default) | 0.01 |
+| `coex_ly40_extend_d3c.sh` | D3C | positive_drive | +2 | −2.1 … −1.6 | 0.01 |
+| `coex_ly40_extend_d3d.sh` | D3D | positive_drive | +3 | −2.1 … −1.6 | 0.01 |
+| `coex_ly40_extend_d3e.sh` | D3E | positive_drive | +4 | −2.1 … −1.6 | 0.01 |
 | `coex_ly40_d3f.sh` | D3F | positive_drive | −2 | −2.2 … −1.5 | 0.02 |
+| `coex_ly40_cold_d3f.sh` | D3F (cold top-up) | positive_drive | −2 | −2.02 … −1.90 | 0.02 |
 | `coex_ly40_neg_dmu_0p5.sh` | NEG_DMU_0.5 (`COEX_NEG_DMU_0.5`) | negative_drive | +0.5 | −1.95 … −1.15 | 0.02 |
 | `coex_ly40_neg_dmu_1p5.sh` | NEG_DMU_1.5 (`COEX_NEG_DMU_1.5`) | negative_drive | +1.5 | −2.09 … −1.15 | 0.02 |
 | `coex_ly40_neg_dmu_2p5.sh` | NEG_DMU_2.5 (`COEX_NEG_DMU_2.5`) | negative_drive | +2.5 | −2.15 … −1.29 | 0.02 |
 
-The D3C/D3D/D3E wrappers set only `EXP` and `DELTA_MU`. Everything else in those runs came from the defaults above.
+### Starting a new coex campaign
 
-## Starting a new campaign
-
-Copy `run/coex_ly40_d3f.sh`, then change `EXP`, `SCHEME`, `FLEX_SCHEME`, `DELTA_MU` and the ε range. Or skip the file and set everything inline. For example, homogeneous βΔμ = +2:
+Copy `run/coex_runs/coex_ly40_neg_dmu_0p5.sh`, then change `EXP`, `CAMPAIGN_DIR`, `SCHEME`,
+`FLEX_SCHEME`, `DELTA_MU` and the ε range. Or skip the file and set everything inline,
+e.g. homogeneous βΔμ = +2:
 
 ```bash
 EXP=C2C SCHEME=homo FLEX_SCHEME=1 DELTA_MU=2.0 NEW_BASE=1 NEW_CAMPAIGN=1 \
 EPS_MIN=-2.2 EPS_MAX=-1.5 EPS_STEP=0.02 \
 WRAPPER=$PWD/run/coex_ly40_extend.sh \
-bash run/coex_ly40_extend.sh all
+bash run/coex_runs/coex_ly40_extend.sh all
 ```
 
-The inline form needs the same settings again for `status` and `stop`, so a wrapper file is easier for anything you'll check on more than once.
+The inline form needs the same settings again for `status` and `stop`, so a wrapper file
+is easier for anything you'll check on more than once.
 
-## Rules when two accounts share the data
-
-- **Run each campaign from one account at a time.** If the other account already has its tmux session running, don't start one too.
-- To move a campaign from one account to the other, run `stop` on the first account, then `start` on the second. Jobs already in Slurm finish normally, and the new dispatcher won't resubmit them.
-- Don't delete anything in `COEX_RUNS_*`. `generate` only ever appends, and it makes backups (`*.bak_extend_<date>`) first.
-
-## What each campaign folder holds
+### What each coex folder holds
 
 ```
 COEX_RUNS_<EXP>/ly40/
@@ -117,48 +178,36 @@ COEX_RUNS_<EXP>/ly40/
   .extend_<min>_<max>_<step>   marker: this grid has been generated
 ```
 
-## Lower-level command
+Don't delete anything in these folders. `generate` only appends, and it makes backups
+(`*.bak_extend_<date>`) first. To move a campaign between accounts: `stop` on the first,
+`start` on the second; jobs already in Slurm finish and aren't resubmitted.
 
-The runner calls `python run/coex.py generate-susc` with these flags:
-`--scheme`, `--flex-scheme`, `--delta-f`, `--delta-mu`, `--k`, `--ly`, `--eps-min`, `--eps-max`, `--eps-step`, `--mu-window`, `--n-mu-points`, `--samples-dir`, `--results-dir`, `--manage`, `--manifest`.
+### Lower-level commands
 
-It then runs `python run/coex.py dispatch` and `python run/coex.py analyze`.
-
-To see all of their options:
-```bash
-python run/coex.py generate-susc --help
-python run/coex.py dispatch --help
-python run/coex.py analyze --help
-```
+The runner calls `python run/coex.py generate-susc`, then `run/coex.py dispatch` and
+`run/coex.py analyze`. See `--help` on each for every option.
 
 ---
 
-# Susceptibility (susc) runners
+## 3. Susceptibility (susc) runners
 
-A susc campaign runs L × L lattices at the coexistence μ from a Ly = 40 coex campaign, and measures
-χ, U₄ and ⟨|m|⟩ at each (ε, L). Every `run/susc_fitted_coex_*.sh` script is a thin wrapper around one
-shared runner, `run/susc_fitted_coex.sh`. A wrapper only sets the settings below and then calls the runner.
+A susc campaign runs L × L lattices at the coexistence μ from a Ly = 40 coex campaign, and
+measures χ, U₄ and ⟨|m|⟩ at each (ε, L). Every `run/susc_runs/susc_fitted_coex_*.sh` script is a thin
+wrapper around one shared runner, `run/susc_runs/susc_fitted_coex.sh`.
 
-These scripts are on branches `cleanup` and `newton-mu` (not yet on `main`).
-
-## Quick start (Della)
+### Quick start
 
 ```bash
-cd <your clone of flex-investigation>          # on branch cleanup or newton-mu, after git pull
-module load anaconda3/2024.10
-conda activate lattice
-
-bash run/susc_fitted_coex_neg_dmu2.sh fit             # cubic fit of coex μ(ε) -> fitted_mu.csv
-DRY_RUN=1 bash run/susc_fitted_coex_neg_dmu2.sh launch  # print the sbatch commands, submit nothing
-bash run/susc_fitted_coex_neg_dmu2.sh launch          # submit; top-up rounds chain on their own
-bash run/susc_fitted_coex_neg_dmu2.sh status          # queue + latest jump report
-bash run/susc_fitted_coex_neg_dmu2.sh analyze         # χ/U₄ plots + FSS
+bash run/susc_runs/susc_fitted_coex_neg_dmu2.sh fit               # cubic fit of coex μ(ε) -> fitted_mu.csv; look at fit.png
+DRY_RUN=1 bash run/susc_runs/susc_fitted_coex_neg_dmu2.sh launch  # print the sbatch commands, submit nothing
+bash run/susc_runs/susc_fitted_coex_neg_dmu2.sh launch            # submit; top-up rounds chain on their own
+bash run/susc_runs/susc_fitted_coex_neg_dmu2.sh status            # queue + latest jump report
+bash run/susc_runs/susc_fitted_coex_neg_dmu2.sh analyze           # χ/U₄ plots + quick FSS
 ```
 
-No tmux needed: once `launch` returns, everything runs inside Slurm. Data always goes to
-`/scratch/gpfs/WJACOBS/vd7294/flex-investigation`, whichever clone or account you run from.
+No tmux needed: once `launch` returns, everything runs inside Slurm.
 
-## How a campaign runs
+### How a campaign runs
 
 1. **fit**: fits a polynomial (cubic by default) to `mu_coex_FITTED(ε)` from the coex `manage.csv`,
    using only the coex points with ε in [`FIT_MIN`, `FIT_MAX`]. Outliers are rejected. The fitted μ on
@@ -174,37 +223,33 @@ No tmux needed: once `launch` returns, everything runs inside Slurm. Data always
    Each round writes `<WORK>/runs/jump_report.md`.
 4. **analyze**: links every point with |⟨m⟩| ≤ `M_CUT` into `<WORK>/combined/` and plots from there.
    Points with ⟨m⟩ far from 0 sat off coexistence, so their χ is biased. They stay on disk and are
-   listed in `combined/dropped_points.csv`.
+   listed in `combined/dropped_points.csv`. For the real FSS fit use §4.
 
-## Actions (first argument)
+### Actions (first argument)
 
 | Action | What it does |
 |---|---|
 | `fit` | Cubic fit of the coex μ(ε) → `<WORK>/fitted_mu.csv`, `fit.png`, `fit.json`. |
 | `launch` | Submits the sweep and the first check job, and appends the output to `<WORK>/launch.log`. It refuses if `<WORK>/runs` already has data (`FORCE=1` overrides). `DRY_RUN=1` only prints the commands. |
 | `status` | Counts your `susc_*` jobs by name and state, and shows the latest jump report, including the pairs that haven't passed yet. |
-| `analyze` | `combine` (drops |⟨m⟩| > `M_CUT`), then the χ/U₄ plots (`<WORK>/plots`) and FSS (`<WORK>/plots/fss`). It can run at any time, including while top-ups are still going. |
+| `analyze` | `combine` (drops \|⟨m⟩\| > `M_CUT`), then the χ/U₄ plots (`<WORK>/plots`) and FSS (`<WORK>/plots/fss`). It can run at any time, including while top-ups are still going. |
 
-## Settings
-
-Set them in a wrapper with `export`, or on the command line before `bash`.
+### Settings
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `WORK` | **required** | Campaign folder, e.g. `SUSC_RUNS_NEG_DMU2_FITTED_COEX`. Runs go in `<WORK>/runs`. |
-| `PHYS_CAMPAIGN` | **required** | An existing `SUSC_RUNS_*` folder with the same physics. `fit` only reads the physics from it. |
 | `COEX` | **required** | Coex ledger with the fitted μ, e.g. `COEX_RUNS_C3C/ly40/manage.csv`. |
 | `FIT_MIN`, `FIT_MAX` | **required** | ε range of the coex points used in the fit. Keep it a bit wider than the susc grid, and only where the coex fits are good. |
 | `EPS_MIN`, `EPS_MAX` | **required** | Susc ε grid (endpoints included). |
+| `DELTA_MU`, `SCHEME` | **required** | βΔμ and `homo` / `positive_drive` / `negative_drive`. |
+| `PHYS_CAMPAIGN` | unset | Optional older `SUSC_RUNS_*` folder with the same physics; `fit` checks the physics against it and lists its old μ next to the new one. |
 | `EPS_STEP` | `0.005` | Susc ε spacing. |
-| `DELTA_MU` | **required** | βΔμ. |
-| `SCHEME` | **required** | `homo`, `positive_drive` or `negative_drive`. |
-| `DELTA_F` | `0.0` | βΔf. |
-| `K` | `1.0` | Base recycling rate k. |
+| `DELTA_F`, `K` | `0.0`, `1.0` | βΔf and base rate k. |
 | `DEGREE` | `3` | Polynomial degree of the coex fit. |
 | `SIZES` | `16 32 48 64` | L values. L = 96 and 128 are much slower and are left out of the current campaigns. |
 | `J_THRESHOLD` | `10` | Mean jumps needed before a point counts as done. |
-| `M_CUT` | `0.05` | `analyze` drops points with |⟨m⟩| above this. |
+| `M_CUT` | `0.05` | `analyze` drops points with \|⟨m⟩\| above this. |
 | `DRY_RUN` | `0` | `1` = `launch` prints the sbatch commands only. |
 | `FORCE` | `0` | `1` = `launch` even if `<WORK>/runs` already has data, e.g. to add sizes later: `SIZES="96 128" FORCE=1 bash <wrapper> launch`. |
 | `DATA_ROOT` | `/scratch/gpfs/WJACOBS/vd7294/flex-investigation` | Where the data lives. Leave it as is. |
@@ -212,52 +257,63 @@ Set them in a wrapper with `export`, or on the command line before `bash`.
 Fixed in the Slurm scripts (`src/flexsim/susc/slurm/`): 16 CPUs and 512 MB per CPU per job, 24 h wall
 time, and the equilibration/production times above.
 
-## Existing susc runners
+### Existing susc runners
 
-| Script | WORK | Scheme | βΔμ | Coex fit | ε grid | L |
+All in `run/susc_runs/`. All: βΔf = 0, k = 1, ε step 0.005, L = 16–64, cubic coex fit.
+
+| Script | WORK | Scheme | βΔμ | Coex (Ly = 40) | Fit range | ε grid |
 |---|---|---|---|---|---|---|
-| `susc_fitted_coex_neg_dmu2.sh` | `SUSC_RUNS_NEG_DMU2_FITTED_COEX` | negative_drive | +2 | C3C ly40, ε ∈ [−1.95, −1.60] | −1.878902 … −1.678902, step 0.005 | 16–64 |
-| `susc_fitted_coex_neg_dmu1.sh` | `SUSC_RUNS_NEG_DMU1_FITTED_COEX` | negative_drive | +1 | C3A ly40 (`manage_recovered.csv`*), ε ∈ [−1.89, −1.55] | −1.823718 … −1.623718, step 0.005 | 16–64 |
-| `susc_fitted_coex_neg_dmu3.sh` | `SUSC_RUNS_NEG_DMU3_FITTED_COEX` | negative_drive | +3 | C3D ly40, ε ∈ [−2.13, −1.78] | −2.05772 … −1.85772, step 0.005 | 16–64 |
-| `susc_fitted_coex_neg_dmu_m1.sh` | `SUSC_RUNS_NEG_DMU-1_FITTED_COEX` | negative_drive | −1 | C3B ly40, ε ∈ [−1.95, −1.55] | −1.8232 … −1.6232, step 0.005 | 16–64 |
-| `susc_fitted_coex_neg_dmu_m2.sh` | `SUSC_RUNS_NEG_DMU-2_FITTED_COEX` | negative_drive | −2 | C3F ly40, ε ∈ [−1.95, −1.60] | −1.8232 … −1.6232, step 0.005 (ε_c assumed = C3B's) | 16–64 |
-| `susc_pos_dmu2_shift.sh` | `SUSC_RUNS_POS_DMU2_shift` | positive_drive | +2 | D3C ly40, ε ∈ [−1.85, −1.55] | −1.800042 … −1.635042, step 0.005 | 16–128 |
+| `susc_fitted_coex_pos_dmu_m2.sh` | `SUSC_RUNS_POS_DMU-2_FITTED_COEX` | positive | −2 | D3F | −2.05 … −1.55 | −2.0 … −1.6 |
+| `susc_fitted_coex_pos_dmu_m1.sh` | `SUSC_RUNS_POS_DMU-1_FITTED_COEX` | positive | −1 | D3B | −2.05 … −1.55 | −1.95 … −1.6 |
+| `susc_fitted_coex_pos_dmu1.sh` | `SUSC_RUNS_POS_DMU1_FITTED_COEX` | positive | +1 | D3A | −1.90 … −1.55 | −1.8 … −1.6 |
+| `susc_fitted_coex_pos_dmu2.sh` | `SUSC_RUNS_POS_DMU2_FITTED_COEX` | positive | +2 | D3C | −1.90 … −1.55 | −1.8 … −1.6 |
+| `susc_fitted_coex_pos_dmu3.sh` | `SUSC_RUNS_POS_DMU3_FITTED_COEX` | positive | +3 | D3D | −1.90 … −1.55 | −1.8 … −1.6 |
+| `susc_fitted_coex_neg_dmu_m2.sh` | `SUSC_RUNS_NEG_DMU-2_FITTED_COEX` | negative | −2 | C3F | −1.95 … −1.60 | −1.8232 … −1.6232 |
+| `susc_fitted_coex_neg_dmu_m1.sh` | `SUSC_RUNS_NEG_DMU-1_FITTED_COEX` | negative | −1 | C3B | −1.95 … −1.55 | −1.8232 … −1.6232 |
+| `susc_fitted_coex_neg_dmu_0p5.sh` | `SUSC_RUNS_NEG_DMU_0.5_FITTED_COEX` | negative | +0.5 | `COEX_NEG_DMU_0.5` | −1.95 … −1.55 | −1.825 … −1.625 |
+| `susc_fitted_coex_neg_dmu1.sh` | `SUSC_RUNS_NEG_DMU1_FITTED_COEX` | negative | +1 | C3A (`manage_recovered.csv`*) | −1.89 … −1.55 | −1.823718 … −1.623718 |
+| `susc_fitted_coex_neg_dmu_1p5.sh` | `SUSC_RUNS_NEG_DMU_1.5_FITTED_COEX` | negative | +1.5 | `COEX_NEG_DMU_1.5` | −1.99 … −1.55 | −1.843 … −1.643 |
+| `susc_fitted_coex_neg_dmu2.sh` | `SUSC_RUNS_NEG_DMU2_FITTED_COEX` | negative | +2 | C3C | −1.95 … −1.60 | −1.878902 … −1.678902 |
+| `susc_fitted_coex_neg_dmu_2p5.sh` | `SUSC_RUNS_NEG_DMU_2.5_FITTED_COEX` | negative | +2.5 | `COEX_NEG_DMU_2.5` (`manage_zc.csv`†) | −2.15 … −1.55 | −1.962 … −1.762 |
+| `susc_fitted_coex_neg_dmu3.sh` | `SUSC_RUNS_NEG_DMU3_FITTED_COEX` | negative | +3 | C3D | −2.13 … −1.78 | −2.05772 … −1.85772 |
 
-\* A generator bug had wiped the C3A Ly=40 fits for ε ≥ −1.748718. `manage_recovered.csv` is `manage.csv` with
-those 121 fits put back from the analyzer log (`logs/c3_auto_20260923T130922Z.log`). They match the μ the old
-`SUSC_RUNS_NEG_DMU1` ran at to 5×10⁻⁷. `manage.csv` itself is unchanged.
+The ε grids are ε_c ± 0.1, with ε_c from the Ly = 40 BC crossing of that coex campaign (§5).
+NEG_DMU −2 has no BC curve of its own; its ε_c was assumed equal to C3B's.
 
-`susc_pos_dmu2_shift.sh` predates the shared runner. It has the same four actions, but its settings
-are hard-coded in the file, and its `analyze` also merges the older `SUSC_RUNS_POS_DMU2` points.
+\* A generator bug had wiped the C3A Ly = 40 fits for ε ≥ −1.748718. `manage_recovered.csv` puts those
+121 fits back from the analyzer log (`logs/c3_auto_20260923T130922Z.log`). `manage.csv` itself is unchanged.
+† `manage_zc.csv` fills the 22 "unstable" ε of NEG_DMU_2.5 from the analyzer's φ = 0 crossing. Those points
+lie on the same cubic as the accepted ones (rms 3.9×10⁻⁴).
 
-`susc_newton.sh` / `susc_newton_homo_1.0.sh` (Newton correction of μ for each (ε, L)) are paused and
-not covered here.
+### Starting a new susc campaign
 
-## Starting a new susc campaign
-
-Copy `run/susc_fitted_coex_neg_dmu2.sh`, then change `WORK`, `PHYS_CAMPAIGN`, `COEX`, the fit range,
-the ε grid and the physics. Run `fit` first and look at `fit.png` before launching. For example,
-negative drive βΔμ = 3 from the C3D coex:
+Copy the wrapper closest in physics, then change `WORK`, `COEX`, the fit range, the ε grid and
+the physics. Run `fit` first and look at `fit.png` before launching:
 
 ```bash
-cp run/susc_fitted_coex_neg_dmu2.sh run/susc_fitted_coex_neg_dmu3.sh
-# edit: WORK=SUSC_RUNS_NEG_DMU3_FITTED_COEX PHYS_CAMPAIGN=SUSC_RUNS_NEG_DMU3
-#       COEX=COEX_RUNS_C3D/ly40/manage.csv DELTA_MU=3.0, plus FIT_MIN/MAX and EPS_MIN/MAX
-bash run/susc_fitted_coex_neg_dmu3.sh fit
-DRY_RUN=1 bash run/susc_fitted_coex_neg_dmu3.sh launch
-bash run/susc_fitted_coex_neg_dmu3.sh launch
+cp run/susc_runs/susc_fitted_coex_neg_dmu_0p5.sh run/susc_runs/susc_fitted_coex_neg_dmu_3p5.sh
+# edit WORK, COEX, FIT_MIN/MAX, EPS_MIN/MAX, DELTA_MU
+bash run/susc_runs/susc_fitted_coex_neg_dmu_3p5.sh fit
+DRY_RUN=1 bash run/susc_runs/susc_fitted_coex_neg_dmu_3p5.sh launch
+bash run/susc_runs/susc_fitted_coex_neg_dmu_3p5.sh launch
 ```
 
-A good ε grid is ε_c ± 0.1, where ε_c is the Ly = 40 Binder-cumulant crossing of that coex campaign.
+### Stopping a susc campaign
 
-## Stopping a susc campaign
-
-Every campaign uses the same job names (`susc_L*`, `susc_top_L*`, `susc_check`). So **don't cancel
-by name** (`scancel -n …`): it would also kill the other campaigns' jobs. Cancel by job ID instead.
-The IDs of each submission are in `<WORK>/runs/slurm_jobs.csv` (and `<WORK>/launch.log`). Cancel the
+Every campaign uses the same job names (`susc_L*`, `susc_top_L*`, `susc_check`), so **don't cancel
+by name** (`scancel -n …`): it would also kill the other campaigns' jobs. Cancel by job ID. The IDs
+of each submission are in `<WORK>/runs/slurm_jobs.csv` (and `<WORK>/launch.log`). Cancel the
 pending `susc_check` job too, or it will submit another round of top-ups.
 
-## What each susc folder holds
+```bash
+squeue -u $USER -o "%i %j %T %Z" | grep SUSC_RUNS_NEG_DMU_0.5     # %Z = working dir; or match IDs in slurm_jobs.csv
+scancel <id> <id> ...
+```
+
+A chain stopped mid-round leaves some replicas one generation ahead of others. That is fine:
+`combine`, `aggregate` and `fss_runner.py` all use each replica's newest row.
+
+### What each susc folder holds
 
 ```
 <WORK>/
@@ -265,14 +321,15 @@ pending `susc_check` job too, or it will submit another round of top-ups.
   launch.log                         output of launch (job IDs)
   runs/_<L>_<L>_.../_<eps>/          one folder per (ε, L): susceptibility_data.csv, m_timeseries_*.csv, lattices
   runs/jump_report.md                latest check round: J per (ε, L)
+  runs/slurm_jobs.csv                every job ID submitted for this campaign
   combined/                          links to the points kept by analyze (+ dropped_points.csv)
-  plots/, plots/fss/                 χ, U₄, ⟨|m|⟩ vs ε, and FSS
+  plots/, plots/fss/                 χ, U₄, ⟨|m|⟩ vs ε, and quick FSS
+  fss/                               full FSS from run/fss_runner.py (where it has been run)
 ```
 
-## Lower-level commands
+### Lower-level commands
 
-The runner calls `python run/susc.py refit fit`, `python run/susc.py sweep` and
-`python run/susc.py refit combine`. To see all their options:
+The runner calls `python run/susc.py refit fit`, `run/susc.py sweep` and `run/susc.py refit combine`.
 
 ```bash
 python run/susc.py sweep --help
@@ -281,23 +338,98 @@ python run/susc.py refit fit --help
 python run/susc.py refit combine --help
 ```
 
-# Finite-size scaling (FSS)
+---
 
-`run/fss_runner.py` is the one file to read and run for FSS. Its docstring explains the observables,
-the cuts and the collapse fit. `run/examples/fss.sh` runs it over the five positive-drive
-fitted-coex campaigns. To analyse other campaigns, edit the `CAMPAIGNS` list in that file.
+## 4. Finite-size scaling (FSS)
+
+`run/fss_runner.py` is the one file to read and run for FSS. Its docstring explains the
+observables, the cuts (|⟨m⟩| > 0.05 and ⟨J⟩ < 10 dropped by default) and the collapse fit.
 
 ```bash
-module load anaconda3/2024.10 && conda activate lattice
-bash run/examples/fss.sh run                    # first time: read the time series, fit, plot (use a compute node)
-bash run/examples/fss.sh refit --fix-nu 1.0     # change fit options: seconds, reuses fss_table.csv
-bash run/examples/fss.sh summary                # eps_c, 1/nu, gamma/nu, beta/nu per campaign
+# one campaign (use a compute node: salloc -c 8 -t 1:00:00)
+python run/fss_runner.py /scratch/gpfs/WJACOBS/vd7294/flex-investigation/SUSC_RUNS_NEG_DMU_0.5_FITTED_COEX/runs \
+    --out /scratch/gpfs/WJACOBS/vd7294/flex-investigation/SUSC_RUNS_NEG_DMU_0.5_FITTED_COEX/fss --workers 8
 
-# one campaign by hand
-python run/fss_runner.py SUSC_RUNS_POS_DMU1_FITTED_COEX/runs --out fss_pos_dmu1 --workers 4
-python run/fss_runner.py --help                 # all options (--sizes, --xr, --max-abs-m, --min-jumps, ...)
+# change only fit options: seconds, reuses the cached table
+python run/fss_runner.py --table <out>/fss_table.csv --out <out> --fix-nu 1.0
+python run/fss_runner.py --help        # --sizes, --xr, --max-abs-m, --min-jumps, ...
+
+# all five positive-drive campaigns
+bash run/examples/fss.sh run                    # first time
+bash run/examples/fss.sh refit --fix-nu 1.0
+bash run/examples/fss.sh summary                # ε_c, 1/ν, γ/ν, β/ν per campaign
 ```
 
-Output per campaign: `observables_vs_eps.png`, `fss_collapse.png` (χ, ⟨|m|⟩ and U₄ collapses),
-`chi_peak_scaling.png` (χ_max vs L), `fss_table.csv` and `fss_fit_results.json`. Output goes under
-`$FSS_OUT`, which defaults to `~/fss_example_output`.
+To run `examples/fss.sh` over other campaigns, edit its `CAMPAIGNS` list.
+
+Output: `observables_vs_eps.png`, `fss_collapse.png` (χ, ⟨|m|⟩ and U₄ collapses),
+`chi_peak_scaling.png` (χ_max vs L), `fss_table.csv` and `fss_fit_results.json`.
+
+---
+
+## 5. ε_c from coex slabs (Binder / bimodality)
+
+For each ε of a coex campaign, take the μ with ⟨φ⟩ closest to 0, histogram the column
+order parameter φ_col over the stored snapshots, and compute Sarle's bimodality coefficient
+BC. ε_c is where BC drops through 5/9. Method: `docs/bimodality.md`; error bars:
+`docs/criticality_uncertainty.md`.
+
+```bash
+export FLEX_OUTPUT_ROOT=/scratch/gpfs/WJACOBS/vd7294/flex-investigation
+python run/criticality.py phase-diagram --help   # BC_max vs βε for one size, one curve per Δμ
+python run/criticality.py bc-fss --help          # several slab sizes
+python run/criticality.py histograms --help      # P(φ_col) at chosen ε
+bash run/examples/criticality.sh coex            # small worked example
+```
+
+The ε_c values used to centre the susc grids came from the Ly = 40 BC crossing.
+
+---
+
+## 6. Spin-spin correlations
+
+Equilibrium and negative-drive (βΔμ = 3) spatial correlations G(r), L = 24 … 128, at
+ε = −1.7627 and −1.65 (plus −1.983 / −1.870 for driven L = 128). All runs are done and
+analysed. Code and commands: `experiments/2026-11-10_spin_corr_eq128/README.md`
+(`submit.sh`, `run_size_scan.sh fit|launch|status|analyze`). Data: `SPIN_CORR_*` folders.
+
+---
+
+## 7. Troubleshooting
+
+**`PS1: unbound variable` in a Slurm log.** Della's Modules 5.3 reads `$PS1`, which is unset in
+batch shells, and our job scripts use `set -u`. Fixed in `src/flexsim/susc/slurm/*.sh` by wrapping
+`module load` in `set +u … set -u`. If you write a new Slurm script that loads modules, do the same.
+
+**A susc chain died (no `susc_check` in the queue, jump report not advancing).** Restart it by
+hand from the data root:
+
+```bash
+cd /scratch/gpfs/WJACOBS/vd7294/flex-investigation
+sbatch --job-name=susc_check src/flexsim/susc/slurm/smart_check.sh <WORK>/runs 10
+```
+
+**`sacct -j <id>` shows someone else's job.** Job IDs in old `slurm_jobs.csv` files get reused.
+Add `-u $USER -S <launch date>`.
+
+**`status` of a coex campaign says "not running"** but jobs keep finishing: the tmux session is
+on the other login node (`ssh della8` / `ssh della9`, then `tmux ls`).
+
+**χ looks biased / ⟨m⟩ far from 0 at small L.** The slab μ_coex is not exactly the square-lattice
+coexistence for small L (strongest for large |Δμ|). `analyze` and `fss_runner.py` drop
+|⟨m⟩| > 0.05; check how many points survive (`combined/dropped_points.csv`, `fss_table.csv`).
+
+**Code change has no effect in jobs.** Jobs import `flexsim` from the checkout your `lattice`
+env was installed from (§0), not necessarily the clone you're in. `git pull` there.
+
+---
+
+## 8. Legacy: S2A refit-and-rerun
+
+`run/susc_runs/coex_refit_rerun.sh` (fit / select / launch / status / compare / promote) is the October
+procedure for `SUSC_RUNS_S2A` (homo, βΔμ = 1): a linear fit of μ_coex(ε), rerun only the ε
+whose ⟨m⟩ is off zero, then swap the reruns in. Work folder `SUSC_RUNS_S2A_refit/`. The reruns
+ran in October; `promote` was never done, so `SUSC_RUNS_S2A` itself is unchanged. Run
+`compare` to see the result before deciding. `promote` only moves folders (old ones go to
+`SUSC_RUNS_S2A_refit/archived_runs/`) and refuses unless every rerun has J ≥ 10. For new
+work, the fitted-coex runners in §3 replaced this procedure.

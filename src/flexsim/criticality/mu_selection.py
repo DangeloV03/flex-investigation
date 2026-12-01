@@ -88,7 +88,7 @@ def resolve_mu_coex(
 ) -> float:
     """mu_coex for one epsilon: manage.csv mu_coex_FITTED, else phi_psi.csv, else 2*eps."""
     if manage_csv and os.path.isfile(manage_csv):
-        from flexsim.susc.sweep import load_mu_map
+        from flexsim.susc.mu_map import load_mu_map
 
         cp = combo_params or {}
         mu_map = load_mu_map(

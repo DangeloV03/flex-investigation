@@ -92,7 +92,7 @@ def run_replica(args: tuple) -> dict:
     scratch_dir = os.path.join(outdir, f"_scratch_{replica_id}")
 
     if resume_dir is not None and resume_id is not None and run_settings.get("fresh_history"):
-        # New mu (Newton search): prior lattice as the start, none of its history,
+        # New mu: prior lattice as the start, none of its history,
         # re-equilibrate at this mu.
         state = np.load(os.path.join(resume_dir, f"final_lattice_{resume_id}.npy"))
         prior_chunks = []
